@@ -1,80 +1,87 @@
-# Gleam Fraud Detector (Prototype) 
- 
-![Python] (https://img.shields.io/badge/python-3.10-blue)
-![Flask](https://img.shields.io/badge/flask-2.3-green)
-![License](https://img.shields.io/badge/license-MIT-blue) 
-![GitHub issues](https://img.shields.io/github/issues/shraddhagreddy/gleam-fraud-detector) 
+# Giveaway Fraud Detector
 
+![Python](https://img.shields.io/badge/python-3.10-blue)
+![Flask](https://img.shields.io/badge/flask-3.1-green)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.6-orange)
+![License](https://img.shields.io/badge/license-MIT-blue)
+[![tests](https://github.com/shraddhagreddy/gleam-fraud-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/shraddhagreddy/gleam-fraud-detector/actions/workflows/tests.yml)
 
-🚀 A simple proof-of-concept showing how **fraud detection + transparency** can improve Gleam campaigns. Designed to detect fraudulent transactions in real-time with transparency, accuracy, and scalability. 
+A prototype that spots fake or bot entries in online giveaway campaigns (the kind run on platforms like Gleam), and tells people **why** an entry was flagged instead of silently banning it.
 
-## Highlights
-  - End-to-End Pipeline: Data generation → Model training → Real-time fraud detection.
-  - Machine Learning Model: Logistic Regression classifier with confidence scores.
-  - Interactive Dashboard: Real-time display of fraud predictions and analytics. 
-  - Secure & Transparent: Traceable predictions and clear logging.
+## What it does
 
-🛠 Full-Stack Expertise: Demonstrates backend, ML, and frontend integration skills.
+Each entry is checked for common signs of abuse:
 
-## Features
-- Detects:
-  - Duplicate emails
-  - Disposable email domains
-  - Proxy/VPN connections (via IP check API)
-  - Bot-like behavior (too many actions/minute)
-- Provides **clear flags** instead of silent shadowbans.
-- Includes a simple Flask app to demo results.
+- **Disposable email domains** (from a list of known throwaway providers)
+- **Duplicate emails** already seen in the campaign
+- **VPN, proxy or hosting IP addresses**, looked up through ipapi.co and cached for a day
+- **Bot-like speed:** too many actions per minute
 
-## Tech Stack
-  | Component       | Technology           |
-  | --------------- | -------------------- |
-  | Backend         | Python, Flask, Gleam |
-  | ML              | scikit-learn         |
-  | Database        | SQLite               |
-  | Frontend        | HTML, CSS, Jinja2    |
-  | Version Control | Git & GitHub         |
+A logistic regression model combines these signals into a fraud probability. Every flag comes with a plain-English reason, and users can **appeal** a flag, which admins review on a separate page.
 
-## How It Works
-  - Data Simulation – Generates synthetic user transactions.
-  - Model Training – Logistic regression model classifies transactions.
-  - Prediction – Outputs confidence scores for each transaction.
-  - Visualization – Interactive dashboard for monitoring flagged transactions.
+## Results
 
-## Code Structure
-gleam-fraud-detector/
-│
-├── app.py                  # Flask backend routes
-├── models/
-│   └── fraud_model.pkl     # Pre-trained ML model
-├── templates/
-│   └── dashboard.html      # Frontend dashboard
-├── static/
-│   └── css/                # Stylesheets
-├── utils/
-│   └── data_gen.py         # Data generation scripts
-├── requirements.txt        # Python dependencies
-└── README.md               # Documentation
+Trained on a **synthetic** dataset of 500 entries (about 75% labelled fraud), with an 80/20 split (`random_state=42`):
 
-## 📊 Performance Metrics
-  - Metric	Score
-  - Accuracy	85%
-  - Precision	82%
-  - Recall	80%
-  - AUC	0.88
-Metrics based on synthetic dataset. Model can be retrained with real transactional data.
+| Metric | Score |
+|---|---|
+| Accuracy | 0.89 |
+| Precision (fraud) | 0.92 |
+| Recall (fraud) | 0.95 |
+| ROC AUC | 0.83 |
 
-## Why Recruiters Should Care
-  - Demonstrates end-to-end ML deployment skills.
-  - Shows ability to handle full-stack development: backend, ML, and frontend integration.
-  - Highlights knowledge of Gleam, a rare functional language.
-  - Projects like this signal initiative, problem-solving, and practical impact, making the candidate stand out for ML/AI, Data Science, and Backend roles.
-    
-## Run Locally
+These numbers come from `python train_model.py` on the data in `data/`. Because the data is generated, they show the pipeline works end to end, not how the model would do on real campaign traffic. The next step would be real (anonymised) entries and a class balance closer to real life, where most entries are genuine.
+
+## How it fits together
+
+```
+entry ──► fraud_detector.check_entry()
+            ├─ disposable email?   (data/disposable_domains.txt)
+            ├─ duplicate email?
+            ├─ IP lookup (ipapi.co, cached)
+            └─ actions per minute
+                    │
+                    ▼
+          models/fraud_model.pkl  (logistic regression)
+                    │
+                    ▼
+        Flask app: flagged entries, reasons, chart, appeals
+```
+
+## Run it locally
+
 ```bash
-git clone https://github.com/<your-username>/gleam-fraud-detector.git
+git clone https://github.com/shraddhagreddy/gleam-fraud-detector.git
 cd gleam-fraud-detector
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python app.py
+python generate_data.py   # optional: regenerate the synthetic dataset
+python train_model.py     # train the model and print its metrics
+python app.py             # open http://localhost:5000
+pytest                    # run the tests
+```
 
+The app creates its SQLite database in `instance/` on first run.
 
+## Project structure
 
+```
+gleam-fraud-detector/
+├── app.py               # Flask app: login, dashboard, chart data API, appeals
+├── fraud_detector.py    # rule checks and IP lookup
+├── generate_data.py     # builds the synthetic training data
+├── train_model.py       # trains and evaluates the logistic regression model
+├── models/fraud_model.pkl
+├── data/                # disposable domains, training data, sample entries
+├── templates/           # HTML pages (Jinja2)
+├── migrations/          # database migrations (Flask-Migrate)
+└── tests/               # pytest tests for the detector (offline)
+```
+
+## Tech stack
+
+Python, Flask, Flask-Login, SQLAlchemy and SQLite, scikit-learn, pandas, Jinja2. Deployable with gunicorn (see `Procfile` and `.render.yaml`).
+
+## License
+
+MIT
