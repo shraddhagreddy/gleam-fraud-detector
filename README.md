@@ -17,20 +17,29 @@ Each entry is checked for common signs of abuse:
 - **VPN, proxy or hosting IP addresses**, looked up through ipapi.co and cached for a day
 - **Bot-like speed:** too many actions per minute
 
-A logistic regression model combines these signals into a fraud probability. Every flag comes with a plain-English reason, and users can **appeal** a flag, which admins review on a separate page.
+A logistic regression model combines these signals into a fraud probability, and it is checked against the rules on their own so it has to earn its place. Every flag comes with a plain-English reason, and users can **appeal** a flag, which admins review on a separate page.
 
 ## Results
 
-Trained on a **synthetic** dataset of 500 entries (about 75% labelled fraud), with an 80/20 split (`random_state=42`):
+The training data is **synthetic**: 5,000 entries from `generate_data.py` (seed 42), with about **8% fraud**, because in real giveaways most entries are genuine. The two classes overlap on purpose: some fraud looks human, and some genuine people use a VPN or enter twice.
 
-| Metric | Score |
-|---|---|
-| Accuracy | 0.89 |
-| Precision (fraud) | 0.92 |
-| Recall (fraud) | 0.95 |
-| ROC AUC | 0.83 |
+`train_model.py` holds out a stratified 20% test set (1,000 entries, 78 of them fraud). On the other 80% it runs 5-fold cross-validation to choose each method's flagging threshold, so the test set is never used to tune anything. The baseline scores an entry by how many of the four checks it fails.
 
-These numbers come from `python train_model.py` on the data in `data/`. Because the data is generated, they show the pipeline works end to end, not how the model would do on real campaign traffic. The next step would be real (anonymised) entries and a class balance closer to real life, where most entries are genuine.
+| On the test set | Average precision | ROC AUC | Precision | Recall | F1 | Entries flagged |
+|---|---|---|---|---|---|---|
+| Rules only (count of failed checks) | 0.748 | 0.941 | **0.962** | 0.641 | 0.769 | 5.2% |
+| Logistic regression | **0.854** | **0.946** | 0.921 | **0.744** | **0.823** | 6.3% |
+
+* Fraud is the minority class, so **average precision** (the area under the precision-recall curve) is the headline metric. A model that never flagged anything would still be 92% accurate here, so accuracy isn't reported.
+* The model catches about **one in six more fraudulent entries** than the rules (recall 0.744 vs 0.641), for a small drop in precision. The rules treat every signal as equal; the model learns how much each one matters and how they combine.
+* With only 78 fraud cases in the test set, a difference of a few points is within noise. The gap in average precision (0.85 vs 0.75) is larger than that.
+* These numbers show the method on data with a known answer, not performance on real campaign traffic. The next step is real, anonymised entries and their review outcomes.
+
+Rerun with `python generate_data.py && python train_model.py`. The script also saves `models/metrics.json`.
+
+### What changed from the first version
+
+The first model was trained on a dataset that was 75% fraud and fed the raw network number (ASN) into the model as if it were a quantity. It now uses a realistic fraud rate, turns the ASN into a yes/no "hosting or VPN network" signal, is compared against the rules, and saves its chosen threshold with the model. The app also used to miss disposable emails stored as `1` rather than `"disposable"`; both now count.
 
 ## How it fits together
 
@@ -42,7 +51,8 @@ entry ──► fraud_detector.check_entry()
             └─ actions per minute
                     │
                     ▼
-          models/fraud_model.pkl  (logistic regression)
+     features.py → 4 signals → models/fraud_model.pkl
+                    (logistic regression + chosen threshold)
                     │
                     ▼
         Flask app: flagged entries, reasons, chart, appeals
@@ -55,8 +65,8 @@ git clone https://github.com/shraddhagreddy/gleam-fraud-detector.git
 cd gleam-fraud-detector
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python generate_data.py   # optional: regenerate the synthetic dataset
-python train_model.py     # train the model and print its metrics
+python generate_data.py   # optional: regenerate the synthetic dataset (seeded)
+python train_model.py     # compare rules and model, save the model and metrics.json
 python app.py             # open http://localhost:5000
 pytest                    # run the tests
 ```
@@ -69,13 +79,14 @@ The app creates its SQLite database in `instance/` on first run.
 gleam-fraud-detector/
 ├── app.py               # Flask app: login, dashboard, chart data API, appeals
 ├── fraud_detector.py    # rule checks and IP lookup
-├── generate_data.py     # builds the synthetic training data
-├── train_model.py       # trains and evaluates the logistic regression model
-├── models/fraud_model.pkl
+├── features.py          # turns an entry into the model's four signals (shared by app and training)
+├── generate_data.py     # builds the seeded synthetic training data
+├── train_model.py       # cross-validation, threshold choice, rules vs model on a held-out test set
+├── models/              # fraud_model.pkl (model, features, threshold) and metrics.json
 ├── data/                # disposable domains, training data, sample entries
 ├── templates/           # HTML pages (Jinja2)
 ├── migrations/          # database migrations (Flask-Migrate)
-└── tests/               # pytest tests for the detector (offline)
+└── tests/               # pytest: rule checks, features, data generator and training (offline)
 ```
 
 ## Tech stack

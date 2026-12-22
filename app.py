@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import json
 import joblib
+from features import extract_features
 import numpy as np
 import os
 
@@ -84,30 +85,17 @@ def load_entries():
         return []
 
 # --- Load ML Model ---
+# train_model.py saves the model together with its feature list and the
+# probability threshold it chose by cross-validation.
 MODEL_PATH = "models/fraud_model.pkl"
 try:
-    model = joblib.load(MODEL_PATH)
+    bundle = joblib.load(MODEL_PATH)
+    model = bundle["model"] if isinstance(bundle, dict) else bundle
+    MODEL_THRESHOLD = bundle.get("threshold", 0.5) if isinstance(bundle, dict) else 0.5
     print("✅ ML model loaded successfully.")
 except Exception as e:
     print(f"⚠️ Could not load model: {e}")
-    model = None
-
-# --- Helper: Extract features ---
-def extract_features(entry):
-    """
-    Convert entry into numeric features expected by model.
-    Features: actions_per_minute, domain_type (disposable=1), ip_asn, duplicate_email
-    """
-    # safe conversions
-    actions = int(entry.get("actions_per_minute", 0) or 0)
-    domain_flag = 1 if entry.get("domain_type") == "disposable" else 0
-    try:
-        ip_asn = int(entry.get("ip_asn", 0) or 0)
-    except Exception:
-        ip_asn = 0
-    duplicate = 1 if entry.get("duplicate_email", False) else 0
-
-    return np.array([[actions, domain_flag, ip_asn, duplicate]])
+    model, MODEL_THRESHOLD = None, 0.5
 
 # --- Build results helper (used by UI + APIs) ---
 def build_results(entries):
@@ -142,6 +130,7 @@ def build_results(entries):
             "flags": [f[0] for f in flags] if flags else ["No issues detected ✅"],
             "severity": overall_severity,
             "confidence": confidence,
+            "model_flagged": bool(model) and confidence >= MODEL_THRESHOLD,
             "appealed": (entry.get("email", ""), entry.get("ip", "")) in appealed_lookup,
             "timestamp": entry.get("timestamp", datetime.now(timezone.utc).isoformat())
         })
