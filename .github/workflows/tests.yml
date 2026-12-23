@@ -12,7 +12,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version-file: .python-version   # the same version Render uses
           cache: pip
-      - run: pip install -r requirements.txt
+      # Wheels only, like a fast deploy: fails if a pinned package would need compiling
+      - run: pip install --only-binary=:all: -r requirements.txt
       - run: pytest -q
+      - name: Start the app the way Render does and load the login page
+        run: |
+          gunicorn app:app --bind 127.0.0.1:8000 --daemon --log-file gunicorn.log
+          sleep 5
+          curl --fail --silent --show-error http://127.0.0.1:8000/login > /dev/null
+          echo "gunicorn served /login"
+      - if: failure()
+        run: cat gunicorn.log || true

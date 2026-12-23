@@ -91,7 +91,7 @@ gleam-fraud-detector/
 
 ## Tech stack
 
-Python, Flask, Flask-Login, SQLAlchemy and SQLite, scikit-learn, pandas, Jinja2. Deployable with gunicorn (see `Procfile` and `.render.yaml`).
+Python 3.11, Flask, Flask-Login, SQLAlchemy and SQLite, scikit-learn, pandas, Jinja2. Deployed on Render with gunicorn (see `Procfile` and `.render.yaml`). `.python-version` pins Python 3.11, because the pinned numpy has no ready-made build for newer Python versions. The test workflow installs with that version, starts gunicorn and loads the login page, so a change that would break the deploy fails the tests first.
 
 ## License
 
