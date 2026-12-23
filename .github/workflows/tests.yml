@@ -15,7 +15,7 @@ jobs:
           python-version-file: .python-version   # the same version Render uses
           cache: pip
       # Wheels only, like a fast deploy: fails if a pinned package would need compiling
-      - run: pip install --only-binary=:all: -r requirements.txt
+      - run: "pip install --only-binary=:all: -r requirements.txt"
       - run: pytest -q
       - name: Start the app the way Render does and load the login page
         run: |
