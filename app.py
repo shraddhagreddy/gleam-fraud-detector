@@ -13,10 +13,12 @@ import numpy as np
 import os
 
 app = Flask(__name__)
-app.secret_key = "supersecretkey"  # change in production
+# Signs the login session cookie. Set SECRET_KEY in production so sessions survive
+# restarts; without it, a random key is made at start-up (never a fixed string,
+# which anyone reading this repo could use to forge a login).
+app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(32)
 
 # --- Database setup ---
-import os
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL", "sqlite:///fraud.db")
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
@@ -45,24 +47,31 @@ class Appeal(db.Model):
     status = db.Column(db.String(20), default="pending")
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
-# Create tables and seed default users (dev convenience)
+# Demo logins. Set ADMIN_PASSWORD and REVIEWER_PASSWORD to replace the demo
+# passwords on a real deployment; passwords are only ever stored hashed.
+DEMO_PASSWORDS = {"admin": "admin123", "reviewer": "review123"}
+
+
+def seed_users():
+    """Create the admin and reviewer accounts if they don't exist yet."""
+    for username, role in (("admin", "admin"), ("reviewer", "reviewer")):
+        if User.query.filter_by(username=username).first():
+            continue
+        password = os.environ.get(f"{username.upper()}_PASSWORD")
+        user = User(username=username, role=role)
+        user.set_password(password or DEMO_PASSWORDS[username])
+        db.session.add(user)
+        if password:
+            print(f"✅ Created user '{username}' with the password from {username.upper()}_PASSWORD")
+        else:
+            print(f"⚠️ Created user '{username}' with the demo password; "
+                  f"set {username.upper()}_PASSWORD to change it")
+    db.session.commit()
+
+
 with app.app_context():
     db.create_all()
-
-    # --- Ensure default users exist ---
-    if not User.query.filter_by(username="admin").first():
-        admin = User(username="admin", role="admin")
-        admin.set_password("admin123")
-        db.session.add(admin)
-        print("✅ Default admin created (username=admin, password=admin123)")
-
-    if not User.query.filter_by(username="reviewer").first():
-        reviewer = User(username="reviewer", role="reviewer")
-        reviewer.set_password("review123")
-        db.session.add(reviewer)
-        print("✅ Default reviewer created (username=reviewer, password=review123)")
-
-    db.session.commit()
+    seed_users()
 
 # --- Login Manager ---
 login_manager = LoginManager()

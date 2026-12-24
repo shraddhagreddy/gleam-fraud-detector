@@ -71,7 +71,15 @@ python app.py             # open http://localhost:5000
 pytest                    # run the tests
 ```
 
-The app creates its SQLite database in `instance/` on first run.
+The app creates its SQLite database in `instance/` on first run, with two demo logins: `admin` / `admin123` and `reviewer` / `review123`.
+
+For a real deployment, set these environment variables:
+
+| Variable | What it does |
+|---|---|
+| `SECRET_KEY` | Signs login sessions. Without it, a random key is made at start-up, so sessions end when the app restarts. |
+| `ADMIN_PASSWORD`, `REVIEWER_PASSWORD` | Replace the demo passwords when the accounts are first created. Passwords are stored only as hashes. |
+| `DATABASE_URL` | Use another database instead of the local SQLite file. |
 
 ## Project structure
 
